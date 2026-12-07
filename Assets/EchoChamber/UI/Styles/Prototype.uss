@@ -1,0 +1,4 @@
+.shell { flex-grow: 1; padding: 24px; background-color: #111a15; color: #c3e0cb; }
+.heading { font-size: 24px; -unity-font-style: bold; margin-bottom: 12px; }
+.status { margin-top: 24px; margin-bottom: 12px; }
+Button { align-self: flex-start; padding: 10px; background-color: #304b39; color: #e0eee4; }
