@@ -1,4 +1,8 @@
 .shell { flex-grow: 1; padding: 24px; background-color: #111a15; color: #c3e0cb; }
 .heading { font-size: 24px; -unity-font-style: bold; margin-bottom: 12px; }
-.status { margin-top: 24px; margin-bottom: 12px; }
+.tabs { flex-direction: row; flex-wrap: wrap; margin-top: 12px; margin-bottom: 12px; }
 Button { align-self: flex-start; padding: 10px; background-color: #304b39; color: #e0eee4; }
+#content { flex-grow: 1; }
+.source { font-size: 18px; margin-top: 16px; -unity-font-style: bold; }
+.record { padding: 12px; margin-top: 6px; background-color: #1c2b21; }
+.description { white-space: normal; margin-top: 8px; margin-bottom: 8px; }
