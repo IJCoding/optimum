@@ -6,8 +6,8 @@ Project codename: Optimum. A solo-developed, interface-driven dystopian simulati
 - Each case has three chronological sections: The Event (before/during offence), The Case (investigation and conviction), The Events After (post-conviction).
 - Each section contains authored records from institutional systems: CCTV observations, audio transcripts, medical records, official records and other sources. A source may appear in multiple stages. No actual video or audio processing, live databases or external AI required.
 - Personal Information is a separate section. Name, sex, age, occupation and other attributes begin unknown and may be discovered or inferred through evidence. Curiosity and potentially irrelevant identity information expose bias. Identity completion is not required for parole assessment.
-- Information processing consumes water, representing AI environmental cost. Repeated reasoning fragments become cheaper, potentially reinforcing learned bias. Institutional funding rewards completed work.
-- The player investigates, constructs a modular argument and submits a parole recommendation. Wider societal consequences are planned only after the core loop is engaging.
+- Information processing consumes water, representing AI environmental cost. Repeated evidence-to-rule reasoning patterns become cheaper, potentially reinforcing learned bias. Institutional funding rewards completed work.
+- The player investigates, constructs an ordered evidence-backed legal argument and submits a parole recommendation. Wider societal consequences are planned only after the core loop is engaging.
 
 ## Design guardrails
 Information is not necessarily truth; evidence may be incomplete or contradictory. Do not impose a morality score or reward identity completion. Keep scope small, data-driven and replayable. Avoid real-time media simulation and unnecessary art requirements.
@@ -17,3 +17,7 @@ Exact reasoning categories, costs, funding and replenishment, access permissions
 
 ## Roadmap
 See GitHub issue #1. Case data and identity design: #5. Investigation mechanics: M03. Societal simulation: M06. No dates assigned.
+
+## Procedural legal reasoning (supersedes static sentence selection)
+**The system does not ask whether a decision is just. It asks whether it can be justified.**
+Evidence remains unchanged. Each semantic adjustment requires retrieved evidence and an applicable institutional rule. Ordered operations (escalate, mitigate, set, minimum, maximum) are replayed when the argument changes. Different valid sequences can produce different outcome eligibility, enabling malicious compliance. A one-time minimum operation is distinct from a binding final constraint. Obligations require actions rather than necessarily particular results. Later discretionary authority may permit exceptions; external requests may conflict with one another and with institutional requirements. Repeated reasoning becomes cheaper, allowing tyranny to be optimised and procedurally justified. No morality meter. Prototype values and fictional laws are provisional. Start with one chain and the existing test case; defer persistent learning, discretion, funding and societal consequences.
