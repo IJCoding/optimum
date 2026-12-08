@@ -1,0 +1,28 @@
+using System;
+using UnityEngine;
+
+namespace EchoChamber.Data
+{
+    public enum CaseStage { Event, Case, EventsAfter }
+    public enum InformationSource { CCTV, Audio, Medical, OfficialRecords, Employment, Correspondence }
+    public enum PersonalField { Name, Sex, Age, Occupation }
+    [Serializable] public sealed class PersonalDiscovery
+    {
+        public PersonalField field;
+        public string value;
+    }
+    [Serializable] public sealed class EvidenceRecord
+    {
+        public CaseStage stage;
+        public InformationSource source;
+        public string title;
+        [TextArea(3, 8)] public string description;
+        public PersonalDiscovery[] discoveries = Array.Empty<PersonalDiscovery>();
+    }
+    [CreateAssetMenu(menuName = "Echo Chamber/Prisoner Case")]
+    public sealed class PrisonerCase : ScriptableObject
+    {
+        public string caseId = "0001";
+        public EvidenceRecord[] records = Array.Empty<EvidenceRecord>();
+    }
+}
