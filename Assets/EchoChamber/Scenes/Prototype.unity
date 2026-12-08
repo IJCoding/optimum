@@ -150,6 +150,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EchoChamber.UI.PrototypeUIController
   stylesheet: {fileID: 7433441132597879392, guid: da8566dd024bc6b41a4a702cc78fe977, type: 3}
+  caseData: {fileID: 11400000, guid: 2602ef5a5bd1e924bb9ad75a9f63000c, type: 2}
 --- !u!114 &875241997
 MonoBehaviour:
   m_ObjectHideFlags: 0
