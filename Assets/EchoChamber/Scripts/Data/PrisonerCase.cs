@@ -23,6 +23,7 @@ namespace EchoChamber.Data
     public sealed class PrisonerCase : ScriptableObject
     {
         public string caseId = "0001";
+        [Range(0, 5)] public int originalClassification = 3;
         public EvidenceRecord[] records = Array.Empty<EvidenceRecord>();
     }
 }
