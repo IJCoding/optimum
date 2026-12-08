@@ -1,8 +1,8 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
-    <ui:VisualElement class="shell">
+    <ui:VisualElement name="shell" class="shell">
         <ui:Label text="OPTIMUM // JUDICIAL SYSTEM" class="heading" />
-        <ui:Label text="ECHO CHAMBER — FOUNDATION PROTOTYPE" />
-        <ui:Label name="status" text="Awaiting system check." class="status" />
-        <ui:Button name="check-button" text="Run system check" />
+        <ui:Label name="case-id" />
+        <ui:VisualElement name="tabs" class="tabs" />
+        <ui:ScrollView name="content" />
     </ui:VisualElement>
 </ui:UXML>
