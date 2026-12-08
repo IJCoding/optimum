@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: TestCase
   m_EditorClassIdentifier: Assembly-CSharp::EchoChamber.Data.PrisonerCase
   caseId: 0001
+  originalClassification: 3
   records:
   - stage: 0
     source: 0
