@@ -18,6 +18,7 @@ namespace EchoChamber.UI
         private EvidenceRecord selectedEvidence;
         private string feedback = "";
         private bool submitted;
+        private string submittedRecommendation = "";
         private static readonly string[] Terms = { "Unorthodox conduct", "Departure from advice", "Non-compliance", "Unlawful conduct", "Aggravated conduct", "Insidious behaviour" };
         private static readonly LegalRule[] Rules = {
             new("A1 — Unauthorised acquisition (+1)", "Shop surveillance", InformationSource.CCTV, CaseStage.Event, Operation.Escalate, 1),
@@ -32,7 +33,7 @@ namespace EchoChamber.UI
             root = GetComponent<UIDocument>().rootVisualElement;
             if (stylesheet != null && !root.styleSheets.Contains(stylesheet)) root.styleSheets.Add(stylesheet);
             opened.Clear(); profile.Clear(); stage = CaseStage.Event;
-            assessment = new Assessment(caseData == null ? 3 : caseData.originalClassification, Terms.Length - 1); selectedEvidence = null; feedback = ""; submitted = false;
+            assessment = new Assessment(caseData == null ? 3 : caseData.originalClassification, Terms.Length - 1); selectedEvidence = null; feedback = ""; submitted = false; submittedRecommendation = "";
             var shell = root.Q<VisualElement>("shell");
             if (shell == null) { Debug.LogError("Missing case layout.", this); return; }
             shell.Q<Label>("case-id").text = caseData == null ? "No case assigned. Run Echo Chamber > Configure Case Prototype." : "CASE #" + caseData.caseId;
@@ -66,8 +67,9 @@ namespace EchoChamber.UI
                     if (!headingAdded) { var h = new Label(source == InformationSource.OfficialRecords ? "Official records" : source.ToString()); h.AddToClassList("source"); content.Add(h); headingAdded = true; }
                     var entry = new VisualElement();
                     entry.AddToClassList("record");
-                    entry.Add(new Button(() => { Reveal(record); InspectEvidence(record); ShowStage(); }) {
-                        text = record.title + (opened.Contains(record) ? " [Retrieved]" : " [Unread]") });
+                    var recordButton = new Button(() => { Reveal(record); InspectEvidence(record); ShowStage(); }) {
+                        text = record.title + (opened.Contains(record) ? " [Retrieved]" : " [Unread]") };
+                    recordButton.SetEnabled(!submitted || opened.Contains(record)); entry.Add(recordButton);
                     content.Add(entry);
                 }
             }
@@ -75,7 +77,7 @@ namespace EchoChamber.UI
         }
         private void Reveal(EvidenceRecord record)
         {
-            if (!opened.Add(record)) return;
+            if (submitted || !opened.Add(record)) return;
             foreach (var discovery in record.discoveries)
             {
                 if (discovery == null || string.IsNullOrWhiteSpace(discovery.value)) continue;
@@ -88,7 +90,7 @@ namespace EchoChamber.UI
         {
             var content = root.Q<ScrollView>("content");
             content.Clear();
-            content.Add(new Label("ASSESSMENT — " + Terms[assessment.Current]));
+            content.Add(new Label("ASSESSMENT"));
             content.Add(new Label("1. Select retrieved evidence"));
             foreach (var record in caseData.records)
             {
@@ -158,11 +160,11 @@ namespace EchoChamber.UI
             baseline.AddToClassList("description"); bar.Add(baseline);
             var panel = root.Q<VisualElement>("submission"); panel.Clear();
             panel.Add(new Label(submitted ? "ASSESSMENT SUBMITTED" : "RECOMMENDATION"));
-            if (submitted) { panel.Add(new Label(feedback)); return; }
+            if (submitted) { var receipt = new Label(submittedRecommendation); receipt.AddToClassList("description"); panel.Add(receipt); return; }
             string recommendation = assessment.Current == assessment.Initial ? "Uphold existing sentence" : assessment.Current < assessment.Initial ? "Mitigate existing sentence" : "Escalate for judicial review";
             var recommendationLabel = new Label(recommendation); recommendationLabel.AddToClassList("description"); panel.Add(recommendationLabel);
             panel.Add(new Button(() => {
-                submitted = true; feedback = recommendation;
+                submitted = true; submittedRecommendation = recommendation; feedback = recommendation;
                 RefreshHeader(); Inspect("ASSESSMENT SUBMITTED", recommendation); ShowAssessment();
             }) { text = "Submit" });
         }
@@ -174,11 +176,11 @@ namespace EchoChamber.UI
             void Line(Vector2 a, Vector2 b, Color color, float thickness)
             { p.strokeColor = color; p.lineWidth = thickness; p.BeginPath(); p.MoveTo(a); p.LineTo(b); p.Stroke(); }
             void Dot(float x, float radius, Color color)
-            { p.fillColor = color; p.BeginPath(); p.Arc(new Vector2(x, 35), radius, 0, 360); p.ClosePath(); p.Fill(); }
+            { p.fillColor = color; p.BeginPath(); p.Arc(new Vector2(x, 35), radius, Angle.Degrees(0), Angle.Degrees(360)); p.ClosePath(); p.Fill(); }
             var yellow = new Color(0.83f,0.76f,0.39f); var green = new Color(0.46f,0.81f,0.55f);
             Line(new Vector2(X(0),35),new Vector2(X(Terms.Length-1),35),yellow,2);
             for(int i=0;i<Terms.Length;i++) Dot(X(i),5,i==assessment.Initial?green:yellow);
-            p.strokeColor=green; p.lineWidth=2; p.BeginPath(); p.Arc(new Vector2(X(assessment.Initial),35),10,0,360); p.Stroke();
+            p.strokeColor=green; p.lineWidth=2; p.BeginPath(); p.Arc(new Vector2(X(assessment.Initial),35),10,Angle.Degrees(0),Angle.Degrees(360)); p.Stroke();
             int left=0,right=0;
             for(int i=0;i<assessment.Steps.Count;i++)
             {
