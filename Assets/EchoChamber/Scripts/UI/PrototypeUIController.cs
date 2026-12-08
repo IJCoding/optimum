@@ -45,9 +45,10 @@ namespace EchoChamber.UI
                 var selected = item;
                 tabs.Add(new Button(() => { stage = selected; ShowStage(); }) { text = StageName(item) });
             }
+            Inspect("INFORMATION INSPECTOR", "Select a record or legal provision to examine it.");
             ShowStage();
         }
-        private void OnDisable() { root?.Q<VisualElement>("tabs")?.Clear(); root?.Q<ScrollView>("content")?.Clear(); root = null; }
+        private void OnDisable() { root?.Q<VisualElement>("tabs")?.Clear(); root?.Q<ScrollView>("content")?.Clear(); root?.Q<ScrollView>("inspector-body")?.Clear(); root = null; }
         private static string StageName(CaseStage value) => value switch { CaseStage.Event => "The Event", CaseStage.Case => "The Case", _ => "The Events After" };
         private void ShowStage()
         {
@@ -63,13 +64,8 @@ namespace EchoChamber.UI
                     if (!headingAdded) { var h = new Label(source == InformationSource.OfficialRecords ? "Official records" : source.ToString()); h.AddToClassList("source"); content.Add(h); headingAdded = true; }
                     var entry = new VisualElement();
                     entry.AddToClassList("record");
-                    entry.Add(new Label(record.title));
-                    if (opened.Contains(record))
-                    {
-                        var description = new Label(record.description);
-                        description.AddToClassList("description"); entry.Add(description);
-                    }
-                    else entry.Add(new Button(() => { Reveal(record); ShowStage(); }) { text = "Read record" });
+                    entry.Add(new Button(() => { Reveal(record); InspectEvidence(record); ShowStage(); }) {
+                        text = record.title + (opened.Contains(record) ? " [Retrieved]" : " [Unread]") });
                     content.Add(entry);
                 }
             }
@@ -96,24 +92,15 @@ namespace EchoChamber.UI
             {
                 if (!opened.Contains(record)) continue;
                 var evidence = record;
-                content.Add(new Button(() => { selectedEvidence = evidence; feedback = ""; ShowAssessment(); }) {
+                content.Add(new Button(() => { selectedEvidence = evidence; feedback = ""; InspectEvidence(evidence); ShowAssessment(); }) {
                     text = (selectedEvidence == evidence ? "[Selected] " : "") + evidence.title });
             }
             if (opened.Count == 0) content.Add(new Label("Retrieve evidence in the case tabs first."));
-            if (selectedEvidence != null)
-            {
-                var description = new Label(selectedEvidence.description);
-                description.AddToClassList("description"); content.Add(description);
-            }
             content.Add(new Label("2. Cite applicable legislation"));
             foreach (var rule in Rules)
             {
                 var legal = rule;
-                content.Add(new Button(() => {
-                    feedback = assessment.TryAdd(selectedEvidence, legal, opened)
-                        ? "Justification accepted." : "Rejected: evidence does not support this rule, or rule already applied.";
-                    ShowAssessment();
-                }) { text = legal.Citation });
+                content.Add(new Button(() => InspectRule(legal)) { text = legal.Citation });
             }
             var status = new Label(feedback); status.AddToClassList("description"); content.Add(status);
             content.Add(new Label("3. Ordered justification record"));
@@ -127,7 +114,8 @@ namespace EchoChamber.UI
                 label.AddToClassList("description"); entry.Add(label);
                 var up = new Button(() => { assessment.Move(index, -1); ShowAssessment(); }) { text = "Move up" }; up.SetEnabled(i > 0); entry.Add(up);
                 var down = new Button(() => { assessment.Move(index, 1); ShowAssessment(); }) { text = "Move down" }; down.SetEnabled(i < assessment.Steps.Count - 1); entry.Add(down);
-                entry.Add(new Button(() => { assessment.Remove(index); ShowAssessment(); }) { text = "Remove" });
+                entry.Add(new Button(() => Inspect("JUSTIFICATION " + (index + 1), step.Evidence.title + "\\n" + step.Evidence.description + "\\n\\n" + step.Rule.Citation + "\\n" + Terms[assessment.Evaluate(index)] + " -> " + Terms[assessment.Evaluate(index+1)])) { text = "Inspect justification" });
+                entry.Add(new Button(() => { assessment.Remove(index); Inspect("INFORMATION INSPECTOR", "Justification removed."); ShowAssessment(); }) { text = "Remove" });
                 content.Add(entry);
             }
             content.Add(new Label("4. Outcome eligibility (prototype)"));
@@ -135,6 +123,39 @@ namespace EchoChamber.UI
             content.Add(new Label("Continue detention: " + (assessment.Steps.Count > 0 && assessment.Current >= 3 ? "Eligible" : "Unavailable")));
             content.Add(new Label("Refer for review: " + (assessment.Current >= 4 ? "Eligible" : "Unavailable")));
         }
+        private ScrollView Inspect(string title, string details)
+        {
+            root.Q<Label>("inspector-title").text = title;
+            var body = root.Q<ScrollView>("inspector-body");
+            body.Clear();
+            var label = new Label(details); label.AddToClassList("description"); body.Add(label);
+            body.scrollOffset = Vector2.zero;
+            return body;
+        }
+        private void InspectEvidence(EvidenceRecord record)
+        {
+            Inspect(record.title, record.source + " // " + StageName(record.stage) + "\n\n" + record.description + "\n\nAccess status: Retrieved");
+        }
+        private void InspectRule(LegalRule rule)
+        {
+            var body = Inspect(rule.Citation, RuleText(rule) + "\n\nOperation: " + rule.Operation + " " + rule.Value + "\n\nSelected evidence: " + (selectedEvidence == null ? "None" : selectedEvidence.title));
+            body.Add(new Button(() => {
+                feedback = assessment.TryAdd(selectedEvidence, rule, opened)
+                    ? "Justification accepted." : "Rejected: evidence does not support this rule, or rule already applied.";
+                ShowAssessment(); InspectRule(rule);
+            }) { text = "Apply justification" });
+            var status = new Label(feedback); status.AddToClassList("description"); body.Add(status);
+        }
+        private static string RuleText(LegalRule rule) => rule.Citation.Substring(0, 2) switch
+        {
+            "A1" => "Where evidence establishes acquisition without authorisation, classification may be escalated by one level.",
+            "A2" => "Where an admission establishes deliberate intent, classification may be escalated by one level.",
+            "A3" => "A recorded theft conviction establishes the statutory classification of unlawful conduct.",
+            "A4" => "Documented material deprivation permits mitigation by one level.",
+            "A5" => "A recorded conviction permits a minimum classification of non-compliance at this step.",
+            "A6" => "Documented recovery permits a maximum classification of non-compliance at this step.",
+            _ => "No provision text available."
+        };
         private void ShowProfile()
         {
             var content = root.Q<ScrollView>("content");
