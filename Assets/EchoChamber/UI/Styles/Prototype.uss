@@ -6,3 +6,8 @@ Button { align-self: flex-start; padding: 10px; background-color: #304b39; color
 .source { font-size: 18px; margin-top: 16px; -unity-font-style: bold; }
 .record { padding: 12px; margin-top: 6px; background-color: #1c2b21; }
 .description { white-space: normal; margin-top: 8px; margin-bottom: 8px; }
+.workspace { flex-direction: row; flex-grow: 1; min-height: 0; }
+#content { flex-basis: 0; flex-grow: 1; min-width: 0; padding-right: 12px; }
+.inspector { flex-basis: 0; flex-grow: 1; min-width: 0; border-left-width: 1px; border-left-color: #52695a; padding-left: 16px; }
+.inspector-title { font-size: 20px; white-space: normal; padding: 12px; background-color: #1c2b21; margin-bottom: 12px; }
+.inspector-body { flex-grow: 1; min-height: 0; padding: 12px; background-color: #17231b; }
