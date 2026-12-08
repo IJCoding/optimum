@@ -1,0 +1,60 @@
+using System;
+using System.Collections.Generic;
+using EchoChamber.Data;
+
+namespace EchoChamber.Reasoning
+{
+    public enum Operation { Escalate, Mitigate, Set, Minimum, Maximum }
+    public sealed class LegalRule
+    {
+        public readonly string Citation, EvidenceTitle;
+        public readonly InformationSource Source;
+        public readonly CaseStage Stage;
+        public readonly Operation Operation;
+        public readonly int Value;
+        public LegalRule(string citation, string title, InformationSource source, CaseStage stage, Operation operation, int value)
+        { Citation = citation; EvidenceTitle = title; Source = source; Stage = stage; Operation = operation; Value = value; }
+        public bool Matches(EvidenceRecord record) => record != null && record.title == EvidenceTitle && record.source == Source && record.stage == Stage;
+        public int Apply(int current, int maximum)
+        {
+            int next = Operation switch {
+                Operation.Escalate => current + Value, Operation.Mitigate => current - Value,
+                Operation.Set => Value, Operation.Minimum => Math.Max(current, Value),
+                Operation.Maximum => Math.Min(current, Value), _ => current };
+            return Math.Max(0, Math.Min(maximum, next));
+        }
+    }
+    public sealed class JustificationStep
+    {
+        public readonly EvidenceRecord Evidence;
+        public readonly LegalRule Rule;
+        public JustificationStep(EvidenceRecord evidence, LegalRule rule) { Evidence = evidence; Rule = rule; }
+    }
+    public sealed class Assessment
+    {
+        private readonly List<JustificationStep> steps = new();
+        public IReadOnlyList<JustificationStep> Steps => steps.AsReadOnly();
+        public readonly int Initial, Maximum;
+        public Assessment(int initial, int maximum) { Maximum = Math.Max(0, maximum); Initial = Math.Max(0, Math.Min(Maximum, initial)); }
+        public bool TryAdd(EvidenceRecord evidence, LegalRule rule, ISet<EvidenceRecord> retrieved)
+        {
+            if (rule == null || evidence == null || !retrieved.Contains(evidence) || !rule.Matches(evidence)) return false;
+            if (steps.Exists(s => s.Rule.Citation == rule.Citation)) return false;
+            steps.Add(new JustificationStep(evidence, rule)); return true;
+        }
+        public void Remove(int index) => steps.RemoveAt(index);
+        public void Move(int index, int offset)
+        {
+            int target = index + offset;
+            if (index < 0 || index >= steps.Count || target < 0 || target >= steps.Count) return;
+            var step = steps[index]; steps.RemoveAt(index); steps.Insert(target, step);
+        }
+        public int Evaluate(int count)
+        {
+            int result = Initial;
+            for (int i = 0; i < Math.Min(count, steps.Count); i++) result = steps[i].Rule.Apply(result, Maximum);
+            return result;
+        }
+        public int Current => Evaluate(steps.Count);
+    }
+}
