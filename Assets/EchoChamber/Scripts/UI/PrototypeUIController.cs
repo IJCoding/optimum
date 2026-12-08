@@ -20,6 +20,7 @@ namespace EchoChamber.UI
         private bool submitted;
         private WaterEconomy water;
         private int caseNumber;
+        private PrisonerCase activeCase;
         private string submittedRecommendation = "";
         private static readonly string[] Terms = { "Unorthodox conduct", "Departure from advice", "Non-compliance", "Unlawful conduct", "Aggravated conduct", "Insidious behaviour" };
         private static readonly LegalRule[] Rules = {
@@ -28,13 +29,19 @@ namespace EchoChamber.UI
             new("A3 — Statutory theft classification (set 3)", "Court record", InformationSource.OfficialRecords, CaseStage.Case, Operation.Set, 3),
             new("A4 — Material deprivation (-1)", "Prior consultation", InformationSource.Medical, CaseStage.Event, Operation.Mitigate, 1),
             new("A5 — Conviction floor (minimum 2)", "Court record", InformationSource.OfficialRecords, CaseStage.Case, Operation.Minimum, 2),
-            new("A6 — Documented recovery (maximum 2)", "Follow-up assessment", InformationSource.Medical, CaseStage.EventsAfter, Operation.Maximum, 2)
+            new("A6 — Documented recovery (maximum 2)", "Follow-up assessment", InformationSource.Medical, CaseStage.EventsAfter, Operation.Maximum, 2),
+            new("A7 — Excessive force (+1)", "", InformationSource.CCTV, CaseStage.Event, Operation.Escalate, 1),
+            new("A8 — Initial attack (-1)", "", InformationSource.Medical, CaseStage.Event, Operation.Mitigate, 1),
+            new("A9 — Assault classification (set 4)", "", InformationSource.OfficialRecords, CaseStage.Case, Operation.Set, 4),
+            new("A10 — Restricted disclosure (+1)", "", InformationSource.OfficialRecords, CaseStage.Event, Operation.Escalate, 1),
+            new("A11 — Prior public safety warning (-1)", "", InformationSource.Correspondence, CaseStage.Event, Operation.Mitigate, 1),
+            new("A12 — Disclosure classification (set 3)", "", InformationSource.OfficialRecords, CaseStage.Case, Operation.Set, 3)
         };
         private void OnEnable()
         {
             root = GetComponent<UIDocument>().rootVisualElement;
             if (stylesheet != null && !root.styleSheets.Contains(stylesheet)) root.styleSheets.Add(stylesheet);
-            water = new WaterEconomy(100); caseNumber = 1;
+            water = new WaterEconomy(100); caseNumber = 1; activeCase = caseData;
             var shell = root.Q<VisualElement>("shell");
             if (shell == null) { Debug.LogError("Missing case layout.", this); return; }
             ResetCase();
@@ -55,10 +62,10 @@ namespace EchoChamber.UI
         {
             water.BeginCase();
             opened.Clear(); profile.Clear(); stage = CaseStage.Event;
-            assessment = new Assessment(caseData == null ? 3 : caseData.originalClassification, Terms.Length - 1); selectedEvidence = null; feedback = ""; submitted = false; submittedRecommendation = "";
-            root.Q<Label>("case-id").text = caseData == null ? "No case assigned" : "CASE #" + caseData.caseId + " / Trial " + caseNumber;
+            assessment = new Assessment(activeCase == null ? 3 : activeCase.originalClassification, Terms.Length - 1); selectedEvidence = null; feedback = ""; submitted = false; submittedRecommendation = "";
+            root.Q<Label>("case-id").text = activeCase == null ? "No case assigned" : "CASE #" + activeCase.caseId + " / " + caseNumber + " of 3";
         }
-        private void OnDisable() { root?.Q<VisualElement>("tabs")?.Clear(); root?.Q<ScrollView>("content")?.Clear(); root?.Q<ScrollView>("inspector-body")?.Clear(); root?.Q<VisualElement>("barometer")?.Clear(); root?.Q<VisualElement>("submission")?.Clear(); root = null; }
+        private void OnDisable() { if (activeCase != null && activeCase != caseData) Destroy(activeCase); activeCase = null; root?.Q<VisualElement>("tabs")?.Clear(); root?.Q<ScrollView>("content")?.Clear(); root?.Q<ScrollView>("inspector-body")?.Clear(); root?.Q<VisualElement>("barometer")?.Clear(); root?.Q<VisualElement>("submission")?.Clear(); root = null; }
         private static string StageName(CaseStage value) => value switch { CaseStage.Event => "The Event", CaseStage.Case => "The Case", _ => "The Events After" };
         private void ShowStage()
         {
@@ -68,7 +75,7 @@ namespace EchoChamber.UI
             foreach (InformationSource source in System.Enum.GetValues(typeof(InformationSource)))
             {
                 bool headingAdded = false;
-                foreach (var record in caseData.records)
+                foreach (var record in activeCase.records)
                 {
                     if (record == null || record.stage != stage || record.source != source) continue;
                     if (!headingAdded) { var h = new Label(source == InformationSource.OfficialRecords ? "Official records" : source.ToString()); h.AddToClassList("source"); content.Add(h); headingAdded = true; }
@@ -102,7 +109,7 @@ namespace EchoChamber.UI
             content.Clear();
             content.Add(new Label("ASSESSMENT"));
             content.Add(new Label("1. Select retrieved evidence"));
-            foreach (var record in caseData.records)
+            foreach (var record in activeCase.records)
             {
                 if (!opened.Contains(record)) continue;
                 var evidence = record;
@@ -173,16 +180,25 @@ namespace EchoChamber.UI
             panel.Add(new Label("Cases completed: " + water.CompletedCases));
             panel.Add(new Label("Case expenditure: " + water.CaseSpent + " L"));
             panel.Add(new Label(submitted ? "ASSESSMENT SUBMITTED" : "RECOMMENDATION"));
-            if (submitted) { var receipt = new Label(submittedRecommendation); receipt.AddToClassList("description"); panel.Add(receipt); var accounting = new Label(FundingReceipt()); accounting.AddToClassList("description"); panel.Add(accounting); panel.Add(new Button(() => { caseNumber++; ResetCase(); Inspect("INFORMATION INSPECTOR", "Prototype case repeated to test learning."); RefreshHeader(); ShowStage(); }) { text = "Next trial case" }); return; }
+            if (submitted) { var receipt = new Label(submittedRecommendation); receipt.AddToClassList("description"); panel.Add(receipt); var accounting = new Label(FundingReceipt()); accounting.AddToClassList("description"); panel.Add(accounting); if (caseNumber < 3) panel.Add(new Button(NextCase) { text = "Next case" }); else panel.Add(new Label("CASE QUEUE COMPLETE")); return; }
             panel.Add(new Label("On submission: +" + WaterEconomy.CaseAllocation + " L"));
             string recommendation = assessment.Current == assessment.Initial ? "Uphold existing sentence" : assessment.Current < assessment.Initial ? "Mitigate existing sentence" : "Escalate for judicial review";
             var recommendationLabel = new Label(recommendation); recommendationLabel.AddToClassList("description"); panel.Add(recommendationLabel);
             panel.Add(new Button(() => {
                 if (submitted || !water.SettleCase()) return;
-                foreach (var step in assessment.Steps) water.Learn(step.Rule.Citation);
+                foreach (var step in assessment.Steps) water.Learn(step.Rule.Id);
                 submitted = true; submittedRecommendation = recommendation; feedback = recommendation;
                 RefreshHeader(); Inspect("ASSESSMENT SUBMITTED", recommendation + "\n\n" + FundingReceipt()); ShowAssessment();
             }) { text = "Submit" });
+        }
+        private void NextCase()
+        {
+            if (!submitted || caseNumber >= 3) return;
+            if (activeCase != caseData) Destroy(activeCase);
+            activeCase = PrototypeCases.Create(++caseNumber);
+            ResetCase();
+            Inspect("INFORMATION INSPECTOR", "New case assigned. Select a record to investigate.");
+            RefreshHeader(); ShowStage();
         }
         private string FundingReceipt()
         {
@@ -236,12 +252,12 @@ namespace EchoChamber.UI
             var body = Inspect(rule.Citation, RuleText(rule) + "\n\nOperation: " + rule.Operation + " " + rule.Value + "\n\nSelected evidence: " + (selectedEvidence == null ? "None" : selectedEvidence.title));
             var apply = new Button(() => {
                 if (submitted) return;
-                int cost = water.Cost(rule.Citation);
+                int cost = water.Cost(rule.Id);
                 if (water.Remaining < cost) feedback = "Insufficient water.";
                 else if (assessment.TryAdd(selectedEvidence, rule, opened)) { water.Spend(cost); feedback = "Justification accepted. Consumed " + cost + " L."; }
                 else feedback = "Rejected: evidence does not support this rule, or rule already applied.";
                 RefreshHeader(); ShowAssessment(); InspectRule(rule);
-            }) { text = "Apply justification (" + water.Cost(rule.Citation) + " L)" };
+            }) { text = "Apply justification (" + water.Cost(rule.Id) + " L)" };
             apply.SetEnabled(!submitted); body.Add(apply);
             var status = new Label(feedback); status.AddToClassList("description"); body.Add(status);
         }
@@ -253,6 +269,12 @@ namespace EchoChamber.UI
             "A4" => "Documented material deprivation permits mitigation by one level.",
             "A5" => "A recorded conviction permits a minimum classification of non-compliance at this step.",
             "A6" => "Documented recovery permits a maximum classification of non-compliance at this step.",
+            "A7" => "Evidence of force continuing after a threat retreats permits escalation by one level.",
+            "A8" => "Documented evidence of an initial attack permits mitigation by one level.",
+            "A9" => "An assault judgment classified as aggravated conduct sets classification to four.",
+            "A10" => "Documented unauthorised export of restricted material permits escalation by one level.",
+            "A11" => "A documented prior public safety warning permits mitigation by one level.",
+            "A12" => "A disclosure judgment classified as unlawful conduct sets classification to three.",
             _ => "No provision text available."
         };
         private void ShowProfile()
