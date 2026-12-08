@@ -35,9 +35,9 @@ namespace EchoChamber.UI
             root = GetComponent<UIDocument>().rootVisualElement;
             if (stylesheet != null && !root.styleSheets.Contains(stylesheet)) root.styleSheets.Add(stylesheet);
             water = new WaterEconomy(100); caseNumber = 1;
-            ResetCase();
             var shell = root.Q<VisualElement>("shell");
             if (shell == null) { Debug.LogError("Missing case layout.", this); return; }
+            ResetCase();
             var tabs = shell.Q<VisualElement>("tabs");
             tabs.Clear();
             if (caseData == null) return;
@@ -53,6 +53,7 @@ namespace EchoChamber.UI
         }
         private void ResetCase()
         {
+            water.BeginCase();
             opened.Clear(); profile.Clear(); stage = CaseStage.Event;
             assessment = new Assessment(caseData == null ? 3 : caseData.originalClassification, Terms.Length - 1); selectedEvidence = null; feedback = ""; submitted = false; submittedRecommendation = "";
             root.Q<Label>("case-id").text = caseData == null ? "No case assigned" : "CASE #" + caseData.caseId + " / Trial " + caseNumber;
@@ -169,15 +170,24 @@ namespace EchoChamber.UI
             baseline.AddToClassList("description"); bar.Add(baseline);
             var panel = root.Q<VisualElement>("submission"); panel.Clear();
             panel.Add(new Label("WATER RESERVE: " + water.Remaining + " L"));
+            panel.Add(new Label("Cases completed: " + water.CompletedCases));
+            panel.Add(new Label("Case expenditure: " + water.CaseSpent + " L"));
             panel.Add(new Label(submitted ? "ASSESSMENT SUBMITTED" : "RECOMMENDATION"));
-            if (submitted) { var receipt = new Label(submittedRecommendation); receipt.AddToClassList("description"); panel.Add(receipt); panel.Add(new Button(() => { caseNumber++; ResetCase(); Inspect("INFORMATION INSPECTOR", "Prototype case repeated to test learning."); RefreshHeader(); ShowStage(); }) { text = "Next trial case" }); return; }
+            if (submitted) { var receipt = new Label(submittedRecommendation); receipt.AddToClassList("description"); panel.Add(receipt); var accounting = new Label(FundingReceipt()); accounting.AddToClassList("description"); panel.Add(accounting); panel.Add(new Button(() => { caseNumber++; ResetCase(); Inspect("INFORMATION INSPECTOR", "Prototype case repeated to test learning."); RefreshHeader(); ShowStage(); }) { text = "Next trial case" }); return; }
+            panel.Add(new Label("On submission: +" + WaterEconomy.CaseAllocation + " L"));
             string recommendation = assessment.Current == assessment.Initial ? "Uphold existing sentence" : assessment.Current < assessment.Initial ? "Mitigate existing sentence" : "Escalate for judicial review";
             var recommendationLabel = new Label(recommendation); recommendationLabel.AddToClassList("description"); panel.Add(recommendationLabel);
             panel.Add(new Button(() => {
+                if (submitted || !water.SettleCase()) return;
                 foreach (var step in assessment.Steps) water.Learn(step.Rule.Citation);
                 submitted = true; submittedRecommendation = recommendation; feedback = recommendation;
-                RefreshHeader(); Inspect("ASSESSMENT SUBMITTED", recommendation); ShowAssessment();
+                RefreshHeader(); Inspect("ASSESSMENT SUBMITTED", recommendation + "\n\n" + FundingReceipt()); ShowAssessment();
             }) { text = "Submit" });
+        }
+        private string FundingReceipt()
+        {
+            int net = WaterEconomy.CaseAllocation - water.CaseSpent;
+            return "Expenditure: " + water.CaseSpent + " L\nInstitutional allocation: +" + WaterEconomy.CaseAllocation + " L\nNet change: " + net.ToString("+0;-0;0") + " L\nClosing reserve: " + water.Remaining + " L";
         }
         private void DrawBar(MeshGenerationContext ctx, float width)
         {
