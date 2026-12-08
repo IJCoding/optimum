@@ -1,8 +1,14 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <ui:VisualElement name="shell" class="shell">
-        <ui:Label text="OPTIMUM // JUDICIAL SYSTEM" class="heading" />
-        <ui:Label name="case-id" />
-        <ui:VisualElement name="tabs" class="tabs" />
+        <ui:VisualElement class="header">
+            <ui:VisualElement class="header-nav">
+                <ui:Label text="OPTIMUM // JUDICIAL SYSTEM" class="heading" />
+                <ui:Label name="case-id" />
+                <ui:VisualElement name="tabs" class="tabs" />
+            </ui:VisualElement>
+            <ui:VisualElement name="barometer" class="barometer" />
+            <ui:VisualElement name="submission" class="submission" />
+        </ui:VisualElement>
         <ui:VisualElement class="workspace">
             <ui:ScrollView name="content" />
             <ui:VisualElement name="inspector" class="inspector">
