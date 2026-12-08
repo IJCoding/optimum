@@ -16,6 +16,7 @@ namespace EchoChamber.Data
         public CaseStage stage;
         public InformationSource source;
         public string title;
+        public string[] ruleIds = Array.Empty<string>();
         [TextArea(3, 8)] public string description;
         public PersonalDiscovery[] discoveries = Array.Empty<PersonalDiscovery>();
     }
