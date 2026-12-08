@@ -3,6 +3,12 @@
         <ui:Label text="OPTIMUM // JUDICIAL SYSTEM" class="heading" />
         <ui:Label name="case-id" />
         <ui:VisualElement name="tabs" class="tabs" />
-        <ui:ScrollView name="content" />
+        <ui:VisualElement class="workspace">
+            <ui:ScrollView name="content" />
+            <ui:VisualElement name="inspector" class="inspector">
+                <ui:Label name="inspector-title" class="inspector-title" text="INFORMATION INSPECTOR" />
+                <ui:ScrollView name="inspector-body" class="inspector-body" />
+            </ui:VisualElement>
+        </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>
