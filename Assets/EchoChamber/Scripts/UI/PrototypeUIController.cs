@@ -18,6 +18,8 @@ namespace EchoChamber.UI
         private EvidenceRecord selectedEvidence;
         private string feedback = "";
         private bool submitted;
+        private WaterEconomy water;
+        private int caseNumber;
         private string submittedRecommendation = "";
         private static readonly string[] Terms = { "Unorthodox conduct", "Departure from advice", "Non-compliance", "Unlawful conduct", "Aggravated conduct", "Insidious behaviour" };
         private static readonly LegalRule[] Rules = {
@@ -32,11 +34,10 @@ namespace EchoChamber.UI
         {
             root = GetComponent<UIDocument>().rootVisualElement;
             if (stylesheet != null && !root.styleSheets.Contains(stylesheet)) root.styleSheets.Add(stylesheet);
-            opened.Clear(); profile.Clear(); stage = CaseStage.Event;
-            assessment = new Assessment(caseData == null ? 3 : caseData.originalClassification, Terms.Length - 1); selectedEvidence = null; feedback = ""; submitted = false; submittedRecommendation = "";
+            water = new WaterEconomy(100); caseNumber = 1;
+            ResetCase();
             var shell = root.Q<VisualElement>("shell");
             if (shell == null) { Debug.LogError("Missing case layout.", this); return; }
-            shell.Q<Label>("case-id").text = caseData == null ? "No case assigned. Run Echo Chamber > Configure Case Prototype." : "CASE #" + caseData.caseId;
             var tabs = shell.Q<VisualElement>("tabs");
             tabs.Clear();
             if (caseData == null) return;
@@ -48,8 +49,13 @@ namespace EchoChamber.UI
                 tabs.Add(new Button(() => { stage = selected; ShowStage(); }) { text = StageName(item) });
             }
             Inspect("INFORMATION INSPECTOR", "Select a record or legal provision to examine it.");
-            RefreshHeader();
-            ShowStage();
+            RefreshHeader(); ShowStage();
+        }
+        private void ResetCase()
+        {
+            opened.Clear(); profile.Clear(); stage = CaseStage.Event;
+            assessment = new Assessment(caseData == null ? 3 : caseData.originalClassification, Terms.Length - 1); selectedEvidence = null; feedback = ""; submitted = false; submittedRecommendation = "";
+            root.Q<Label>("case-id").text = caseData == null ? "No case assigned" : "CASE #" + caseData.caseId + " / Trial " + caseNumber;
         }
         private void OnDisable() { root?.Q<VisualElement>("tabs")?.Clear(); root?.Q<ScrollView>("content")?.Clear(); root?.Q<ScrollView>("inspector-body")?.Clear(); root?.Q<VisualElement>("barometer")?.Clear(); root?.Q<VisualElement>("submission")?.Clear(); root = null; }
         private static string StageName(CaseStage value) => value switch { CaseStage.Event => "The Event", CaseStage.Case => "The Case", _ => "The Events After" };
@@ -67,17 +73,19 @@ namespace EchoChamber.UI
                     if (!headingAdded) { var h = new Label(source == InformationSource.OfficialRecords ? "Official records" : source.ToString()); h.AddToClassList("source"); content.Add(h); headingAdded = true; }
                     var entry = new VisualElement();
                     entry.AddToClassList("record");
-                    var recordButton = new Button(() => { Reveal(record); InspectEvidence(record); ShowStage(); }) {
-                        text = record.title + (opened.Contains(record) ? " [Retrieved]" : " [Unread]") };
+                    var recordButton = new Button(() => { if (Reveal(record)) InspectEvidence(record); else Inspect("ACCESS DENIED", "Insufficient water."); RefreshHeader(); ShowStage(); }) {
+                        text = record.title + (opened.Contains(record) ? " [Retrieved]" : " [5 L]") };
                     recordButton.SetEnabled(!submitted || opened.Contains(record)); entry.Add(recordButton);
                     content.Add(entry);
                 }
             }
             if (content.childCount == 1) content.Add(new Label("No records available."));
         }
-        private void Reveal(EvidenceRecord record)
+        private bool Reveal(EvidenceRecord record)
         {
-            if (submitted || !opened.Add(record)) return;
+            if (opened.Contains(record)) return true;
+            if (submitted || !water.Spend(WaterEconomy.RetrievalCost)) return false;
+            opened.Add(record);
             foreach (var discovery in record.discoveries)
             {
                 if (discovery == null || string.IsNullOrWhiteSpace(discovery.value)) continue;
@@ -85,6 +93,7 @@ namespace EchoChamber.UI
                 var claim = discovery.value + " — " + record.title;
                 if (!values.Contains(claim)) values.Add(claim);
             }
+            return true;
         }
         private void ShowAssessment()
         {
@@ -159,11 +168,13 @@ namespace EchoChamber.UI
             var baseline = new Label("Original: " + Terms[assessment.Initial] + " | Change: " + (assessment.Current-assessment.Initial).ToString("+0;-0;0"));
             baseline.AddToClassList("description"); bar.Add(baseline);
             var panel = root.Q<VisualElement>("submission"); panel.Clear();
+            panel.Add(new Label("WATER RESERVE: " + water.Remaining + " L"));
             panel.Add(new Label(submitted ? "ASSESSMENT SUBMITTED" : "RECOMMENDATION"));
-            if (submitted) { var receipt = new Label(submittedRecommendation); receipt.AddToClassList("description"); panel.Add(receipt); return; }
+            if (submitted) { var receipt = new Label(submittedRecommendation); receipt.AddToClassList("description"); panel.Add(receipt); panel.Add(new Button(() => { caseNumber++; ResetCase(); Inspect("INFORMATION INSPECTOR", "Prototype case repeated to test learning."); RefreshHeader(); ShowStage(); }) { text = "Next trial case" }); return; }
             string recommendation = assessment.Current == assessment.Initial ? "Uphold existing sentence" : assessment.Current < assessment.Initial ? "Mitigate existing sentence" : "Escalate for judicial review";
             var recommendationLabel = new Label(recommendation); recommendationLabel.AddToClassList("description"); panel.Add(recommendationLabel);
             panel.Add(new Button(() => {
+                foreach (var step in assessment.Steps) water.Learn(step.Rule.Citation);
                 submitted = true; submittedRecommendation = recommendation; feedback = recommendation;
                 RefreshHeader(); Inspect("ASSESSMENT SUBMITTED", recommendation); ShowAssessment();
             }) { text = "Submit" });
@@ -215,10 +226,12 @@ namespace EchoChamber.UI
             var body = Inspect(rule.Citation, RuleText(rule) + "\n\nOperation: " + rule.Operation + " " + rule.Value + "\n\nSelected evidence: " + (selectedEvidence == null ? "None" : selectedEvidence.title));
             var apply = new Button(() => {
                 if (submitted) return;
-                feedback = assessment.TryAdd(selectedEvidence, rule, opened)
-                    ? "Justification accepted." : "Rejected: evidence does not support this rule, or rule already applied.";
+                int cost = water.Cost(rule.Citation);
+                if (water.Remaining < cost) feedback = "Insufficient water.";
+                else if (assessment.TryAdd(selectedEvidence, rule, opened)) { water.Spend(cost); feedback = "Justification accepted. Consumed " + cost + " L."; }
+                else feedback = "Rejected: evidence does not support this rule, or rule already applied.";
                 RefreshHeader(); ShowAssessment(); InspectRule(rule);
-            }) { text = "Apply justification" };
+            }) { text = "Apply justification (" + water.Cost(rule.Citation) + " L)" };
             apply.SetEnabled(!submitted); body.Add(apply);
             var status = new Label(feedback); status.AddToClassList("description"); body.Add(status);
         }
