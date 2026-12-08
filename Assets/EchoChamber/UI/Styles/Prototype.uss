@@ -11,3 +11,11 @@ Button { align-self: flex-start; padding: 10px; background-color: #304b39; color
 .inspector { flex-basis: 0; flex-grow: 1; min-width: 0; border-left-width: 1px; border-left-color: #52695a; padding-left: 16px; }
 .inspector-title { font-size: 20px; white-space: normal; padding: 12px; background-color: #1c2b21; margin-bottom: 12px; }
 .inspector-body { flex-grow: 1; min-height: 0; padding: 12px; background-color: #17231b; }
+
+.header { flex-direction: row; align-items: stretch; flex-shrink: 0; margin-bottom: 12px; }
+.header-nav { flex-basis: 0; flex-grow: 4; min-width: 0; }
+.barometer { flex-basis: 0; flex-grow: 5; min-width: 0; padding: 8px; background-color: #17231b; }
+.submission { flex-basis: 0; flex-grow: 2; min-width: 0; padding: 8px; margin-left: 8px; background-color: #1c2b21; }
+.operation-row { flex-direction: row; flex-wrap: wrap; align-items: center; }
+.operation-row Button { padding: 4px; margin: 2px; }
+.bar-title { white-space: normal; -unity-font-style: bold; font-size: 16px; }
