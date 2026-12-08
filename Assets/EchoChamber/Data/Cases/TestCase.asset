@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 39a072d24b871a649922b97d967118c9, type: 3}
+  m_Name: TestCase
+  m_EditorClassIdentifier: Assembly-CSharp::EchoChamber.Data.PrisonerCase
+  caseId: 0001
+  records:
+  - stage: 0
+    source: 0
+    title: Shop surveillance
+    description: Subject places food in a coat and leaves without paying.
+    discoveries: []
+  - stage: 0
+    source: 2
+    title: Prior consultation
+    description: Patient reports irregular access to food.
+    discoveries: []
+  - stage: 1
+    source: 1
+    title: Police interview
+    description: 'Subject: My name is Daniel Mercer. I knew what I was doing.'
+    discoveries:
+    - field: 0
+      value: Daniel Mercer
+  - stage: 1
+    source: 3
+    title: Court record
+    description: Subject convicted of theft.
+    discoveries: []
+  - stage: 2
+    source: 0
+    title: Prison interview observation
+    description: Subject remains seated and looks down when discussing release.
+    discoveries: []
+  - stage: 2
+    source: 2
+    title: Follow-up assessment
+    description: Nutritional health has improved.
+    discoveries: []
