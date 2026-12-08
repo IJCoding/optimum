@@ -8,13 +8,14 @@ namespace EchoChamber.Reasoning
     public sealed class LegalRule
     {
         public readonly string Citation, EvidenceTitle;
+        public string Id => Citation.Split(' ')[0];
         public readonly InformationSource Source;
         public readonly CaseStage Stage;
         public readonly Operation Operation;
         public readonly int Value;
         public LegalRule(string citation, string title, InformationSource source, CaseStage stage, Operation operation, int value)
         { Citation = citation; EvidenceTitle = title; Source = source; Stage = stage; Operation = operation; Value = value; }
-        public bool Matches(EvidenceRecord record) => record != null && record.title == EvidenceTitle && record.source == Source && record.stage == Stage;
+        public bool Matches(EvidenceRecord record) => record != null && ((record.ruleIds != null && Array.IndexOf(record.ruleIds, Id) >= 0) || (!string.IsNullOrEmpty(EvidenceTitle) && record.title == EvidenceTitle && record.source == Source && record.stage == Stage));
         public int Apply(int current, int maximum)
         {
             int next = Operation switch {
