@@ -17,6 +17,7 @@ namespace EchoChamber.UI
         private Assessment assessment;
         private EvidenceRecord selectedEvidence;
         private string feedback = "";
+        private bool submitted;
         private static readonly string[] Terms = { "Unorthodox conduct", "Departure from advice", "Non-compliance", "Unlawful conduct", "Aggravated conduct", "Insidious behaviour" };
         private static readonly LegalRule[] Rules = {
             new("A1 — Unauthorised acquisition (+1)", "Shop surveillance", InformationSource.CCTV, CaseStage.Event, Operation.Escalate, 1),
@@ -31,7 +32,7 @@ namespace EchoChamber.UI
             root = GetComponent<UIDocument>().rootVisualElement;
             if (stylesheet != null && !root.styleSheets.Contains(stylesheet)) root.styleSheets.Add(stylesheet);
             opened.Clear(); profile.Clear(); stage = CaseStage.Event;
-            assessment = new Assessment(1, Terms.Length - 1); selectedEvidence = null; feedback = "";
+            assessment = new Assessment(caseData == null ? 3 : caseData.originalClassification, Terms.Length - 1); selectedEvidence = null; feedback = ""; submitted = false;
             var shell = root.Q<VisualElement>("shell");
             if (shell == null) { Debug.LogError("Missing case layout.", this); return; }
             shell.Q<Label>("case-id").text = caseData == null ? "No case assigned. Run Echo Chamber > Configure Case Prototype." : "CASE #" + caseData.caseId;
@@ -46,9 +47,10 @@ namespace EchoChamber.UI
                 tabs.Add(new Button(() => { stage = selected; ShowStage(); }) { text = StageName(item) });
             }
             Inspect("INFORMATION INSPECTOR", "Select a record or legal provision to examine it.");
+            RefreshHeader();
             ShowStage();
         }
-        private void OnDisable() { root?.Q<VisualElement>("tabs")?.Clear(); root?.Q<ScrollView>("content")?.Clear(); root?.Q<ScrollView>("inspector-body")?.Clear(); root = null; }
+        private void OnDisable() { root?.Q<VisualElement>("tabs")?.Clear(); root?.Q<ScrollView>("content")?.Clear(); root?.Q<ScrollView>("inspector-body")?.Clear(); root?.Q<VisualElement>("barometer")?.Clear(); root?.Q<VisualElement>("submission")?.Clear(); root = null; }
         private static string StageName(CaseStage value) => value switch { CaseStage.Event => "The Event", CaseStage.Case => "The Case", _ => "The Events After" };
         private void ShowStage()
         {
@@ -103,7 +105,11 @@ namespace EchoChamber.UI
                 content.Add(new Button(() => InspectRule(legal)) { text = legal.Citation });
             }
             var status = new Label(feedback); status.AddToClassList("description"); content.Add(status);
-            content.Add(new Label("3. Ordered justification record"));
+        }
+        private void ShowJustifications()
+        {
+            var content = Inspect("ORDERED JUSTIFICATIONS", "Reorder or inspect the evidence-backed operations.");
+            content.Add(new Label("Ordered justification record"));
             content.Add(new Label("Initial: " + Terms[assessment.Initial]));
             for (int i = 0; i < assessment.Steps.Count; i++)
             {
@@ -112,16 +118,82 @@ namespace EchoChamber.UI
                 var entry = new VisualElement(); entry.AddToClassList("record");
                 var label = new Label((i+1) + ". " + step.Evidence.title + " / " + step.Rule.Citation + "\n" + Terms[assessment.Evaluate(i)] + " -> " + Terms[assessment.Evaluate(i+1)]);
                 label.AddToClassList("description"); entry.Add(label);
-                var up = new Button(() => { assessment.Move(index, -1); ShowAssessment(); }) { text = "Move up" }; up.SetEnabled(i > 0); entry.Add(up);
-                var down = new Button(() => { assessment.Move(index, 1); ShowAssessment(); }) { text = "Move down" }; down.SetEnabled(i < assessment.Steps.Count - 1); entry.Add(down);
-                entry.Add(new Button(() => Inspect("JUSTIFICATION " + (index + 1), step.Evidence.title + "\\n" + step.Evidence.description + "\\n\\n" + step.Rule.Citation + "\\n" + Terms[assessment.Evaluate(index)] + " -> " + Terms[assessment.Evaluate(index+1)])) { text = "Inspect justification" });
-                entry.Add(new Button(() => { assessment.Remove(index); Inspect("INFORMATION INSPECTOR", "Justification removed."); ShowAssessment(); }) { text = "Remove" });
+                var up = new Button(() => { assessment.Move(index, -1); RefreshHeader(); ShowJustifications(); }) { text = "Move up" }; up.SetEnabled(!submitted && i > 0); entry.Add(up);
+                var down = new Button(() => { assessment.Move(index, 1); RefreshHeader(); ShowJustifications(); }) { text = "Move down" }; down.SetEnabled(!submitted && i < assessment.Steps.Count - 1); entry.Add(down);
+                entry.Add(new Button(() => InspectStep(index)) { text = "Inspect justification" });
+                var remove = new Button(() => { assessment.Remove(index); RefreshHeader(); ShowJustifications(); }) { text = "Remove" };
+                remove.SetEnabled(!submitted); entry.Add(remove);
                 content.Add(entry);
             }
-            content.Add(new Label("4. Outcome eligibility (prototype)"));
-            content.Add(new Label("Grant parole: " + (assessment.Steps.Count > 0 && assessment.Current <= 2 ? "Eligible" : "Unavailable")));
-            content.Add(new Label("Continue detention: " + (assessment.Steps.Count > 0 && assessment.Current >= 3 ? "Eligible" : "Unavailable")));
-            content.Add(new Label("Refer for review: " + (assessment.Current >= 4 ? "Eligible" : "Unavailable")));
+        }
+        private void InspectStep(int index)
+        {
+            var step = assessment.Steps[index];
+            var body = Inspect("JUSTIFICATION " + (index + 1), step.Evidence.title + "\n" + step.Evidence.description + "\n\n" + step.Rule.Citation + "\n" + RuleText(step.Rule) + "\n\n" + Terms[assessment.Evaluate(index)] + " -> " + Terms[assessment.Evaluate(index+1)]);
+            body.Add(new Button(ShowJustifications) { text = "View ordered record" });
+        }
+        private static string Symbol(Operation operation) => operation switch
+        {
+            Operation.Escalate => "+", Operation.Mitigate => "−", Operation.Set => "=",
+            Operation.Minimum => "≥", Operation.Maximum => "≤", _ => "?"
+        };
+        private void RefreshHeader()
+        {
+            var bar = root.Q<VisualElement>("barometer"); bar.Clear();
+            var title = new Label("JUDICIAL CLASSIFICATION — " + Terms[assessment.Current]); title.AddToClassList("bar-title"); bar.Add(title);
+            var row = new VisualElement(); row.AddToClassList("operation-row");
+            row.Add(new Button(ShowJustifications) { text = "Justifications" });
+            for (int i = 0; i < assessment.Steps.Count; i++)
+            {
+                int index = i; var op = assessment.Steps[i].Rule.Operation;
+                var button = new Button(() => InspectStep(index)) { text = Symbol(op), tooltip = assessment.Steps[i].Rule.Citation };
+                button.style.color = op == Operation.Escalate ? new Color(0.94f,0.27f,0.27f) : op == Operation.Mitigate ? new Color(0.26f,0.52f,0.94f) : Color.white;
+                row.Add(button);
+            }
+            bar.Add(row);
+            var graphic = new VisualElement(); graphic.style.height = 70;
+            graphic.generateVisualContent += ctx => DrawBar(ctx, graphic.contentRect.width);
+            bar.Add(graphic);
+            var baseline = new Label("Original: " + Terms[assessment.Initial] + " | Change: " + (assessment.Current-assessment.Initial).ToString("+0;-0;0"));
+            baseline.AddToClassList("description"); bar.Add(baseline);
+            var panel = root.Q<VisualElement>("submission"); panel.Clear();
+            panel.Add(new Label(submitted ? "ASSESSMENT SUBMITTED" : "RECOMMENDATION"));
+            if (submitted) { panel.Add(new Label(feedback)); return; }
+            string recommendation = assessment.Current == assessment.Initial ? "Uphold existing sentence" : assessment.Current < assessment.Initial ? "Mitigate existing sentence" : "Escalate for judicial review";
+            var recommendationLabel = new Label(recommendation); recommendationLabel.AddToClassList("description"); panel.Add(recommendationLabel);
+            panel.Add(new Button(() => {
+                submitted = true; feedback = recommendation;
+                RefreshHeader(); Inspect("ASSESSMENT SUBMITTED", recommendation); ShowAssessment();
+            }) { text = "Submit" });
+        }
+        private void DrawBar(MeshGenerationContext ctx, float width)
+        {
+            if (width < 40) return;
+            var p = ctx.painter2D;
+            float X(int n) => 16 + n * (width - 32) / (Terms.Length - 1);
+            void Line(Vector2 a, Vector2 b, Color color, float thickness)
+            { p.strokeColor = color; p.lineWidth = thickness; p.BeginPath(); p.MoveTo(a); p.LineTo(b); p.Stroke(); }
+            void Dot(float x, float radius, Color color)
+            { p.fillColor = color; p.BeginPath(); p.Arc(new Vector2(x, 35), radius, 0, 360); p.ClosePath(); p.Fill(); }
+            var yellow = new Color(0.83f,0.76f,0.39f); var green = new Color(0.46f,0.81f,0.55f);
+            Line(new Vector2(X(0),35),new Vector2(X(Terms.Length-1),35),yellow,2);
+            for(int i=0;i<Terms.Length;i++) Dot(X(i),5,i==assessment.Initial?green:yellow);
+            p.strokeColor=green; p.lineWidth=2; p.BeginPath(); p.Arc(new Vector2(X(assessment.Initial),35),10,0,360); p.Stroke();
+            int left=0,right=0;
+            for(int i=0;i<assessment.Steps.Count;i++)
+            {
+                int delta=assessment.Evaluate(i+1)-assessment.Evaluate(i);
+                if(delta==0) continue;
+                int direction=delta>0?1:-1;
+                int count=direction>0?right++:left++;
+                float x=X(assessment.Initial)+direction*(15+count*9);
+                if(x<5||x>width-5) continue;
+                var color=direction>0?new Color(0.94f,0.27f,0.27f):new Color(0.26f,0.52f,0.94f);
+                Line(new Vector2(x-direction*4,26),new Vector2(x+direction*3,35),color,3);
+                Line(new Vector2(x+direction*3,35),new Vector2(x-direction*4,44),color,3);
+            }
+            float current=X(assessment.Current);
+            p.fillColor=Color.white; p.BeginPath(); p.MoveTo(new Vector2(current-6,12)); p.LineTo(new Vector2(current+6,12)); p.LineTo(new Vector2(current,23)); p.ClosePath(); p.Fill();
         }
         private ScrollView Inspect(string title, string details)
         {
@@ -139,11 +211,13 @@ namespace EchoChamber.UI
         private void InspectRule(LegalRule rule)
         {
             var body = Inspect(rule.Citation, RuleText(rule) + "\n\nOperation: " + rule.Operation + " " + rule.Value + "\n\nSelected evidence: " + (selectedEvidence == null ? "None" : selectedEvidence.title));
-            body.Add(new Button(() => {
+            var apply = new Button(() => {
+                if (submitted) return;
                 feedback = assessment.TryAdd(selectedEvidence, rule, opened)
                     ? "Justification accepted." : "Rejected: evidence does not support this rule, or rule already applied.";
-                ShowAssessment(); InspectRule(rule);
-            }) { text = "Apply justification" });
+                RefreshHeader(); ShowAssessment(); InspectRule(rule);
+            }) { text = "Apply justification" };
+            apply.SetEnabled(!submitted); body.Add(apply);
             var status = new Label(feedback); status.AddToClassList("description"); body.Add(status);
         }
         private static string RuleText(LegalRule rule) => rule.Citation.Substring(0, 2) switch
