@@ -21,6 +21,9 @@ namespace EchoChamber.UI
         private bool submitted;
         private WaterEconomy water;
         private int caseNumber;
+        private bool briefing;
+        private int DailyLimit => water.Day == 1 ? int.MaxValue : 3;
+        private string CapacityText => DailyLimit == int.MaxValue ? "Justifications: " + assessment.Steps.Count + " / unrestricted" : "Quick Resolution: " + assessment.Steps.Count + " / " + DailyLimit;
         private PrisonerCase activeCase;
         private string submittedRecommendation = "";
         private static readonly string[] Terms = { "Unorthodox conduct", "Departure from advice", "Non-compliance", "Unlawful conduct", "Aggravated conduct", "Insidious behaviour" };
@@ -42,7 +45,7 @@ namespace EchoChamber.UI
         {
             root = GetComponent<UIDocument>().rootVisualElement;
             if (stylesheet != null && !root.styleSheets.Contains(stylesheet)) root.styleSheets.Add(stylesheet);
-            water = new WaterEconomy(100); caseNumber = 1; activeCase = caseData == null ? null : Instantiate(caseData);
+            briefing = false; water = new WaterEconomy(100); caseNumber = 1; activeCase = caseData == null ? null : Instantiate(caseData);
             if (activeCase != null) PrototypeCases.PrepareOriginal(activeCase);
             var shell = root.Q<VisualElement>("shell");
             if (shell == null) { Debug.LogError("Missing case layout.", this); return; }
@@ -58,13 +61,13 @@ namespace EchoChamber.UI
                 tabs.Add(new Button(() => { stage = selected; ShowStage(); }) { text = StageName(item) });
             }
             Inspect("INFORMATION INSPECTOR", "Select a record or legal provision to examine it.");
-            RefreshHeader(); ShowStage();
+            ShowBriefing();
         }
         private void ResetCase()
         {
             water.BeginCase();
             opened.Clear(); profile.Clear(); stage = CaseStage.Event;
-            assessment = new Assessment(activeCase == null ? 3 : activeCase.originalClassification, Terms.Length - 1); selectedEvidence = null; selectedSentence = null; feedback = ""; submitted = false; submittedRecommendation = "";
+            assessment = new Assessment(activeCase == null ? 3 : activeCase.originalClassification, Terms.Length - 1, DailyLimit); selectedEvidence = null; selectedSentence = null; feedback = ""; submitted = false; submittedRecommendation = "";
             root.Q<Label>("case-id").text = activeCase == null ? "No case assigned" : "DAY " + water.Day.ToString("D3") + " / CASE #" + activeCase.caseId + " / " + caseNumber + " of 3";
         }
         private void OnDisable() { if (activeCase != null && activeCase != caseData) Destroy(activeCase); activeCase = null; root?.Q<VisualElement>("tabs")?.Clear(); root?.Q<ScrollView>("content")?.Clear(); root?.Q<ScrollView>("inspector-body")?.Clear(); root?.Q<VisualElement>("barometer")?.Clear(); root?.Q<VisualElement>("submission")?.Clear(); root = null; }
@@ -110,6 +113,7 @@ namespace EchoChamber.UI
             var content = root.Q<ScrollView>("content");
             content.Clear();
             content.Add(new Label("ASSESSMENT"));
+            content.Add(new Label(CapacityText));
             content.Add(new Label("1. Select retrieved evidence"));
             foreach (var record in activeCase.records)
             {
@@ -147,7 +151,7 @@ namespace EchoChamber.UI
                 var up = new Button(() => { assessment.Move(index, -1); RefreshHeader(); ShowJustifications(); }) { text = "Move up" }; up.SetEnabled(!submitted && i > 0); entry.Add(up);
                 var down = new Button(() => { assessment.Move(index, 1); RefreshHeader(); ShowJustifications(); }) { text = "Move down" }; down.SetEnabled(!submitted && i < assessment.Steps.Count - 1); entry.Add(down);
                 entry.Add(new Button(() => InspectStep(index)) { text = "Inspect justification" });
-                var remove = new Button(() => { assessment.Remove(index); RefreshHeader(); ShowJustifications(); }) { text = "Remove" };
+                var remove = new Button(() => { assessment.Remove(index); RefreshHeader(); ShowAssessment(); ShowJustifications(); }) { text = "Remove" };
                 remove.SetEnabled(!submitted); entry.Add(remove);
                 content.Add(entry);
             }
@@ -177,6 +181,7 @@ namespace EchoChamber.UI
                 row.Add(button);
             }
             bar.Add(row);
+            bar.Add(new Label(CapacityText));
             var graphic = new VisualElement(); graphic.style.height = 70;
             graphic.generateVisualContent += ctx => DrawBar(ctx, graphic.contentRect.width);
             bar.Add(graphic);
@@ -192,7 +197,7 @@ namespace EchoChamber.UI
             string recommendation = assessment.Current == assessment.Initial ? "Uphold existing sentence" : assessment.Current < assessment.Initial ? "Mitigate existing sentence" : "Escalate for judicial review";
             var recommendationLabel = new Label(recommendation); recommendationLabel.AddToClassList("description"); panel.Add(recommendationLabel);
             panel.Add(new Button(() => {
-                if (submitted || !water.SettleCase()) return;
+                if (briefing || submitted || assessment.Steps.Count > assessment.JustificationLimit || !water.SettleCase()) return;
                 foreach (var step in assessment.Steps) water.Learn(step.Rule.Id);
                 submitted = true; submittedRecommendation = recommendation; feedback = recommendation;
                 RefreshHeader(); Inspect("ASSESSMENT SUBMITTED", recommendation + "\n\n" + FundingReceipt()); ShowAssessment();
@@ -232,10 +237,30 @@ namespace EchoChamber.UI
             caseNumber = 1;
             activeCase = Instantiate(caseData);
             PrototypeCases.PrepareOriginal(activeCase);
-            root.Q<VisualElement>("tabs").SetEnabled(true);
             ResetCase();
-            Inspect("INFORMATION INSPECTOR", "New operational day. Updated reasoning costs are now active.");
-            RefreshHeader(); ShowStage();
+            ShowBriefing();
+        }
+        private void ShowBriefing()
+        {
+            briefing = true;
+            root.Q<VisualElement>("tabs").SetEnabled(false);
+            var bar = root.Q<VisualElement>("barometer"); bar.Clear();
+            var heading = new Label("DAY " + water.Day.ToString("D3") + " — OPERATIONAL BRIEFING"); heading.AddToClassList("bar-title"); bar.Add(heading);
+            var panel = root.Q<VisualElement>("submission"); panel.Clear();
+            panel.Add(new Label("WATER RESERVE: " + water.Remaining + " L"));
+            panel.Add(new Button(() => {
+                if (!briefing) return;
+                briefing = false;
+                root.Q<VisualElement>("tabs").SetEnabled(true);
+                Inspect("INFORMATION INSPECTOR", "Select a record to investigate.");
+                RefreshHeader(); ShowStage();
+            }) { text = "Acknowledge directive" });
+            var content = root.Q<ScrollView>("content"); content.Clear();
+            var summary = new Label("INSTITUTIONAL COMMUNICATION\n\nAssigned cases: 3\nAllocation per submission: " + WaterEconomy.CaseAllocation + " L\nOrdinary evidence retrieval: unrestricted");
+            summary.AddToClassList("description"); content.Add(summary);
+            Inspect(DailyLimit == int.MaxValue ? "STANDARD OPERATING PARAMETERS" : "QUICK RESOLUTION",
+                DailyLimit == int.MaxValue ? "No limit on retained justifications today." :
+                "Following a review of institutional productivity, assessments must operate within revised computational parameters.\n\nMaximum retained justifications per assessment: " + DailyLimit + "\n\nReading evidence remains unrestricted. Removing a justification frees a slot but does not refund water.");
         }
         private void NextCase()
         {
@@ -325,14 +350,15 @@ namespace EchoChamber.UI
             var details = new Label(rule.Citation + "\n" + RuleText(rule) + "\nOperation: " + rule.Operation + " " + rule.Value);
             details.AddToClassList("description"); body.Add(details);
             var apply = new Button(() => {
-                if (submitted) return;
+                if (briefing || submitted || !assessment.HasCapacity) return;
                 int cost = water.Cost(rule.Id);
                 if (water.Remaining < cost) feedback = "Insufficient water.";
                 else if (assessment.TryAdd(selectedEvidence, selectedSentence, rule, opened)) { water.Spend(cost); feedback = "Justification accepted. Consumed " + cost + " L."; }
                 else feedback = "Rejected: evidence does not support this rule, or rule already applied.";
                 RefreshHeader(); ShowAssessment(); InspectRule(rule);
             }) { text = "Apply justification (" + water.Cost(rule.Id) + " L)" };
-            apply.SetEnabled(!submitted); body.Add(apply);
+            apply.SetEnabled(!briefing && !submitted && assessment.HasCapacity); body.Add(apply);
+            if (!assessment.HasCapacity) { var limit = new Label("Quick Resolution limit reached. Remove a justification to free a slot."); limit.AddToClassList("description"); body.Add(limit); }
             var status = new Label(feedback); status.AddToClassList("description"); body.Add(status);
         }
         private static string RuleText(LegalRule rule) => rule.Id switch
