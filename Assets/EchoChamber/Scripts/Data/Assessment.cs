@@ -37,10 +37,12 @@ namespace EchoChamber.Reasoning
         private readonly List<JustificationStep> steps = new();
         public IReadOnlyList<JustificationStep> Steps => steps.AsReadOnly();
         public readonly int Initial, Maximum;
-        public Assessment(int initial, int maximum) { Maximum = Math.Max(0, maximum); Initial = Math.Max(0, Math.Min(Maximum, initial)); }
+        public readonly int JustificationLimit;
+        public bool HasCapacity => steps.Count < JustificationLimit;
+        public Assessment(int initial, int maximum, int justificationLimit = int.MaxValue) { JustificationLimit = Math.Max(0, justificationLimit); Maximum = Math.Max(0, maximum); Initial = Math.Max(0, Math.Min(Maximum, initial)); }
         public bool TryAdd(EvidenceRecord evidence, EvidenceSentence sentence, LegalRule rule, ISet<EvidenceRecord> retrieved)
         {
-            if (rule == null || evidence == null || !retrieved.Contains(evidence) || !rule.Matches(evidence, sentence)) return false;
+            if (!HasCapacity || rule == null || evidence == null || !retrieved.Contains(evidence) || !rule.Matches(evidence, sentence)) return false;
             if (steps.Exists(s => s.Rule.Citation == rule.Citation)) return false;
             steps.Add(new JustificationStep(evidence, sentence, rule)); return true;
         }
