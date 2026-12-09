@@ -256,15 +256,20 @@ namespace EchoChamber.UI
             foreach (var sentence in record.sentences)
             {
                 if (sentence == null) continue;
-                var line = new Button(() => {
-                    selectedEvidence = record; selectedSentence = sentence; feedback = "";
-                    InspectEvidence(record, true); ShowAssessment();
-                }) { text = sentence.text };
+                var line = new Label(sentence.text);
+                line.AddToClassList("description");
                 line.style.whiteSpace = WhiteSpace.Normal;
                 line.style.alignSelf = Align.Stretch;
-                if (selectable && selectedSentence == sentence) line.style.backgroundColor = new Color(0.28f,0.43f,0.33f);
-                if (selectable && !submitted) body.Add(line);
-                else { var label = new Label(sentence.text); label.AddToClassList("description"); body.Add(label); }
+                line.style.unityTextAlign = TextAnchor.UpperLeft;
+                line.enableRichText = true;
+                if (selectable && selectedSentence == sentence)
+                    line.text = "<u>" + sentence.text + "</u>";
+                if (selectable && !submitted)
+                    line.RegisterCallback<ClickEvent>(_ => {
+                        selectedEvidence = record; selectedSentence = sentence; feedback = "";
+                        InspectEvidence(record, true); ShowAssessment();
+                    });
+                body.Add(line);
             }
             if (selectable && selectedSentence != null)
             {
