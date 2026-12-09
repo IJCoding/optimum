@@ -15,7 +15,7 @@ namespace EchoChamber.Reasoning
         public readonly int Value;
         public LegalRule(string citation, string title, InformationSource source, CaseStage stage, Operation operation, int value)
         { Citation = citation; EvidenceTitle = title; Source = source; Stage = stage; Operation = operation; Value = value; }
-        public bool Matches(EvidenceRecord record) => record != null && ((record.ruleIds != null && Array.IndexOf(record.ruleIds, Id) >= 0) || (!string.IsNullOrEmpty(EvidenceTitle) && record.title == EvidenceTitle && record.source == Source && record.stage == Stage));
+        public bool Matches(EvidenceRecord record, EvidenceSentence sentence) => record != null && sentence != null && record.sentences != null && Array.IndexOf(record.sentences, sentence) >= 0 && sentence.ruleIds != null && Array.IndexOf(sentence.ruleIds, Id) >= 0;
         public int Apply(int current, int maximum)
         {
             int next = Operation switch {
@@ -29,7 +29,8 @@ namespace EchoChamber.Reasoning
     {
         public readonly EvidenceRecord Evidence;
         public readonly LegalRule Rule;
-        public JustificationStep(EvidenceRecord evidence, LegalRule rule) { Evidence = evidence; Rule = rule; }
+        public readonly EvidenceSentence Sentence;
+        public JustificationStep(EvidenceRecord evidence, EvidenceSentence sentence, LegalRule rule) { Evidence = evidence; Sentence = sentence; Rule = rule; }
     }
     public sealed class Assessment
     {
@@ -37,11 +38,11 @@ namespace EchoChamber.Reasoning
         public IReadOnlyList<JustificationStep> Steps => steps.AsReadOnly();
         public readonly int Initial, Maximum;
         public Assessment(int initial, int maximum) { Maximum = Math.Max(0, maximum); Initial = Math.Max(0, Math.Min(Maximum, initial)); }
-        public bool TryAdd(EvidenceRecord evidence, LegalRule rule, ISet<EvidenceRecord> retrieved)
+        public bool TryAdd(EvidenceRecord evidence, EvidenceSentence sentence, LegalRule rule, ISet<EvidenceRecord> retrieved)
         {
-            if (rule == null || evidence == null || !retrieved.Contains(evidence) || !rule.Matches(evidence)) return false;
+            if (rule == null || evidence == null || !retrieved.Contains(evidence) || !rule.Matches(evidence, sentence)) return false;
             if (steps.Exists(s => s.Rule.Citation == rule.Citation)) return false;
-            steps.Add(new JustificationStep(evidence, rule)); return true;
+            steps.Add(new JustificationStep(evidence, sentence, rule)); return true;
         }
         public void Remove(int index) => steps.RemoveAt(index);
         public void Move(int index, int offset)
