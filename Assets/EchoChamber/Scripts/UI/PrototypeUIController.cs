@@ -65,7 +65,7 @@ namespace EchoChamber.UI
             water.BeginCase();
             opened.Clear(); profile.Clear(); stage = CaseStage.Event;
             assessment = new Assessment(activeCase == null ? 3 : activeCase.originalClassification, Terms.Length - 1); selectedEvidence = null; selectedSentence = null; feedback = ""; submitted = false; submittedRecommendation = "";
-            root.Q<Label>("case-id").text = activeCase == null ? "No case assigned" : "CASE #" + activeCase.caseId + " / " + caseNumber + " of 3";
+            root.Q<Label>("case-id").text = activeCase == null ? "No case assigned" : "DAY " + water.Day.ToString("D3") + " / CASE #" + activeCase.caseId + " / " + caseNumber + " of 3";
         }
         private void OnDisable() { if (activeCase != null && activeCase != caseData) Destroy(activeCase); activeCase = null; root?.Q<VisualElement>("tabs")?.Clear(); root?.Q<ScrollView>("content")?.Clear(); root?.Q<ScrollView>("inspector-body")?.Clear(); root?.Q<VisualElement>("barometer")?.Clear(); root?.Q<VisualElement>("submission")?.Clear(); root = null; }
         private static string StageName(CaseStage value) => value switch { CaseStage.Event => "The Event", CaseStage.Case => "The Case", _ => "The Events After" };
@@ -83,8 +83,8 @@ namespace EchoChamber.UI
                     if (!headingAdded) { var h = new Label(source == InformationSource.OfficialRecords ? "Official records" : source.ToString()); h.AddToClassList("source"); content.Add(h); headingAdded = true; }
                     var entry = new VisualElement();
                     entry.AddToClassList("record");
-                    var recordButton = new Button(() => { if (Reveal(record)) InspectEvidence(record); else Inspect("ACCESS DENIED", "Insufficient water."); RefreshHeader(); ShowStage(); }) {
-                        text = record.title + (opened.Contains(record) ? " [Retrieved]" : " [5 L]") };
+                    var recordButton = new Button(() => { if (Reveal(record)) InspectEvidence(record); else Inspect("ACCESS DENIED", "Assessment already submitted."); RefreshHeader(); ShowStage(); }) {
+                        text = record.title + (opened.Contains(record) ? " [Retrieved]" : " [Available]") };
                     recordButton.SetEnabled(!submitted || opened.Contains(record)); entry.Add(recordButton);
                     content.Add(entry);
                 }
@@ -94,7 +94,7 @@ namespace EchoChamber.UI
         private bool Reveal(EvidenceRecord record)
         {
             if (opened.Contains(record)) return true;
-            if (submitted || !water.Spend(WaterEconomy.RetrievalCost)) return false;
+            if (submitted) return false;
             opened.Add(record);
             foreach (var discovery in record.discoveries)
             {
@@ -187,7 +187,7 @@ namespace EchoChamber.UI
             panel.Add(new Label("Cases completed: " + water.CompletedCases));
             panel.Add(new Label("Case expenditure: " + water.CaseSpent + " L"));
             panel.Add(new Label(submitted ? "ASSESSMENT SUBMITTED" : "RECOMMENDATION"));
-            if (submitted) { var receipt = new Label(submittedRecommendation); receipt.AddToClassList("description"); panel.Add(receipt); var accounting = new Label(FundingReceipt()); accounting.AddToClassList("description"); panel.Add(accounting); if (caseNumber < 3) panel.Add(new Button(NextCase) { text = "Next case" }); else panel.Add(new Label("CASE QUEUE COMPLETE")); return; }
+            if (submitted) { var receipt = new Label(submittedRecommendation); receipt.AddToClassList("description"); panel.Add(receipt); var accounting = new Label(FundingReceipt()); accounting.AddToClassList("description"); panel.Add(accounting); if (caseNumber < 3) panel.Add(new Button(NextCase) { text = "Next case" }); else panel.Add(new Button(ShowDailyReport) { text = "End-of-day report" }); return; }
             panel.Add(new Label("On submission: +" + WaterEconomy.CaseAllocation + " L"));
             string recommendation = assessment.Current == assessment.Initial ? "Uphold existing sentence" : assessment.Current < assessment.Initial ? "Mitigate existing sentence" : "Escalate for judicial review";
             var recommendationLabel = new Label(recommendation); recommendationLabel.AddToClassList("description"); panel.Add(recommendationLabel);
@@ -197,6 +197,45 @@ namespace EchoChamber.UI
                 submitted = true; submittedRecommendation = recommendation; feedback = recommendation;
                 RefreshHeader(); Inspect("ASSESSMENT SUBMITTED", recommendation + "\n\n" + FundingReceipt()); ShowAssessment();
             }) { text = "Submit" });
+        }
+        private void ShowDailyReport()
+        {
+            if (!submitted || caseNumber != 3 || water.DaySettled) return;
+            var rows = new List<string>();
+            foreach (var rule in Rules)
+            {
+                int uses = water.Uses(rule.Id);
+                int oldCost = water.Cost(rule.Id);
+                int newCost = water.ProjectedCost(rule.Id);
+                rows.Add(rule.Citation + "\nUses: " + uses + " | Previous: " + oldCost + " L | Reduction: " + (oldCost - newCost) + " L | New: " + newCost + " L");
+            }
+            if (!water.EndDay()) return;
+            root.Q<VisualElement>("tabs").SetEnabled(false);
+            var bar = root.Q<VisualElement>("barometer"); bar.Clear();
+            var heading = new Label("DAY " + water.Day.ToString("D3") + " COMPLETE"); heading.AddToClassList("bar-title"); bar.Add(heading);
+            var panel = root.Q<VisualElement>("submission"); panel.Clear();
+            panel.Add(new Label("WATER RESERVE: " + water.Remaining + " L"));
+            panel.Add(new Button(StartNextDay) { text = "Commence Day " + (water.Day + 1).ToString("D3") });
+            var content = root.Q<ScrollView>("content"); content.Clear();
+            var summary = new Label("DAILY SYSTEM REPORT\n\nCases processed: " + water.DayCases + "\nOpening reserve: " + water.DayOpening + " L\nWater consumed: " + water.DaySpent + " L\nInstitutional allocation: +" + (water.DayCases * WaterEconomy.CaseAllocation) + " L\nNet change: " + (water.Remaining - water.DayOpening).ToString("+0;-0;0") + " L\nClosing reserve: " + water.Remaining + " L");
+            summary.AddToClassList("description"); content.Add(summary);
+            var body = Inspect("REASONING OPTIMISATION", "Computational patterns identified during today's submitted assessments.");
+            foreach (var row in rows)
+            {
+                var label = new Label(row); label.AddToClassList("description"); label.AddToClassList("record"); body.Add(label);
+            }
+        }
+        private void StartNextDay()
+        {
+            if (!water.BeginDay()) return;
+            if (activeCase != null && activeCase != caseData) Destroy(activeCase);
+            caseNumber = 1;
+            activeCase = Instantiate(caseData);
+            PrototypeCases.PrepareOriginal(activeCase);
+            root.Q<VisualElement>("tabs").SetEnabled(true);
+            ResetCase();
+            Inspect("INFORMATION INSPECTOR", "New operational day. Updated reasoning costs are now active.");
+            RefreshHeader(); ShowStage();
         }
         private void NextCase()
         {
