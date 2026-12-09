@@ -16,6 +16,7 @@ namespace EchoChamber.UI
         private CaseStage stage;
         private Assessment assessment;
         private EvidenceRecord selectedEvidence;
+        private EvidenceSentence selectedSentence;
         private string feedback = "";
         private bool submitted;
         private WaterEconomy water;
@@ -41,7 +42,8 @@ namespace EchoChamber.UI
         {
             root = GetComponent<UIDocument>().rootVisualElement;
             if (stylesheet != null && !root.styleSheets.Contains(stylesheet)) root.styleSheets.Add(stylesheet);
-            water = new WaterEconomy(100); caseNumber = 1; activeCase = caseData;
+            water = new WaterEconomy(100); caseNumber = 1; activeCase = caseData == null ? null : Instantiate(caseData);
+            if (activeCase != null) PrototypeCases.PrepareOriginal(activeCase);
             var shell = root.Q<VisualElement>("shell");
             if (shell == null) { Debug.LogError("Missing case layout.", this); return; }
             ResetCase();
@@ -62,7 +64,7 @@ namespace EchoChamber.UI
         {
             water.BeginCase();
             opened.Clear(); profile.Clear(); stage = CaseStage.Event;
-            assessment = new Assessment(activeCase == null ? 3 : activeCase.originalClassification, Terms.Length - 1); selectedEvidence = null; feedback = ""; submitted = false; submittedRecommendation = "";
+            assessment = new Assessment(activeCase == null ? 3 : activeCase.originalClassification, Terms.Length - 1); selectedEvidence = null; selectedSentence = null; feedback = ""; submitted = false; submittedRecommendation = "";
             root.Q<Label>("case-id").text = activeCase == null ? "No case assigned" : "CASE #" + activeCase.caseId + " / " + caseNumber + " of 3";
         }
         private void OnDisable() { if (activeCase != null && activeCase != caseData) Destroy(activeCase); activeCase = null; root?.Q<VisualElement>("tabs")?.Clear(); root?.Q<ScrollView>("content")?.Clear(); root?.Q<ScrollView>("inspector-body")?.Clear(); root?.Q<VisualElement>("barometer")?.Clear(); root?.Q<VisualElement>("submission")?.Clear(); root = null; }
@@ -113,15 +115,20 @@ namespace EchoChamber.UI
             {
                 if (!opened.Contains(record)) continue;
                 var evidence = record;
-                content.Add(new Button(() => { selectedEvidence = evidence; feedback = ""; InspectEvidence(evidence); ShowAssessment(); }) {
+                content.Add(new Button(() => { selectedEvidence = evidence; selectedSentence = null; feedback = ""; InspectEvidence(evidence, true); ShowAssessment(); }) {
                     text = (selectedEvidence == evidence ? "[Selected] " : "") + evidence.title });
             }
             if (opened.Count == 0) content.Add(new Label("Retrieve evidence in the case tabs first."));
-            content.Add(new Label("2. Cite applicable legislation"));
+            content.Add(new Label("2. Select a sentence in the inspector"));
+            content.Add(new Label("3. Cite applicable legislation"));
             foreach (var rule in Rules)
             {
                 var legal = rule;
-                content.Add(new Button(() => InspectRule(legal)) { text = legal.Citation });
+                var button = new Button(() => InspectRule(legal)) { text = legal.Citation };
+                bool applicable = legal.Matches(selectedEvidence, selectedSentence);
+                button.SetEnabled(applicable && !submitted);
+                if (!applicable) button.style.opacity = 0.4f;
+                content.Add(button);
             }
             var status = new Label(feedback); status.AddToClassList("description"); content.Add(status);
         }
@@ -135,7 +142,7 @@ namespace EchoChamber.UI
                 int index = i;
                 var step = assessment.Steps[i];
                 var entry = new VisualElement(); entry.AddToClassList("record");
-                var label = new Label((i+1) + ". " + step.Evidence.title + " / " + step.Rule.Citation + "\n" + Terms[assessment.Evaluate(i)] + " -> " + Terms[assessment.Evaluate(i+1)]);
+                var label = new Label((i+1) + ". " + step.Evidence.title + " / " + step.Rule.Citation + "\n" + step.Sentence.text + "\n" + Terms[assessment.Evaluate(i)] + " -> " + Terms[assessment.Evaluate(i+1)]);
                 label.AddToClassList("description"); entry.Add(label);
                 var up = new Button(() => { assessment.Move(index, -1); RefreshHeader(); ShowJustifications(); }) { text = "Move up" }; up.SetEnabled(!submitted && i > 0); entry.Add(up);
                 var down = new Button(() => { assessment.Move(index, 1); RefreshHeader(); ShowJustifications(); }) { text = "Move down" }; down.SetEnabled(!submitted && i < assessment.Steps.Count - 1); entry.Add(down);
@@ -148,7 +155,7 @@ namespace EchoChamber.UI
         private void InspectStep(int index)
         {
             var step = assessment.Steps[index];
-            var body = Inspect("JUSTIFICATION " + (index + 1), step.Evidence.title + "\n" + step.Evidence.description + "\n\n" + step.Rule.Citation + "\n" + RuleText(step.Rule) + "\n\n" + Terms[assessment.Evaluate(index)] + " -> " + Terms[assessment.Evaluate(index+1)]);
+            var body = Inspect("JUSTIFICATION " + (index + 1), step.Evidence.title + "\n" + step.Sentence.text + "\n\n" + step.Rule.Citation + "\n" + RuleText(step.Rule) + "\n\n" + Terms[assessment.Evaluate(index)] + " -> " + Terms[assessment.Evaluate(index+1)]);
             body.Add(new Button(ShowJustifications) { text = "View ordered record" });
         }
         private static string Symbol(Operation operation) => operation switch
@@ -243,25 +250,48 @@ namespace EchoChamber.UI
             body.scrollOffset = Vector2.zero;
             return body;
         }
-        private void InspectEvidence(EvidenceRecord record)
+        private void InspectEvidence(EvidenceRecord record, bool selectable = false)
         {
-            Inspect(record.title, record.source + " // " + StageName(record.stage) + "\n\n" + record.description + "\n\nAccess status: Retrieved");
+            var body = Inspect(record.title, record.source + " // " + StageName(record.stage) + "\nAccess status: Retrieved");
+            foreach (var sentence in record.sentences)
+            {
+                if (sentence == null) continue;
+                var line = new Button(() => {
+                    selectedEvidence = record; selectedSentence = sentence; feedback = "";
+                    InspectEvidence(record, true); ShowAssessment();
+                }) { text = sentence.text };
+                line.style.whiteSpace = WhiteSpace.Normal;
+                line.style.alignSelf = Align.Stretch;
+                if (selectable && selectedSentence == sentence) line.style.backgroundColor = new Color(0.28f,0.43f,0.33f);
+                if (selectable && !submitted) body.Add(line);
+                else { var label = new Label(sentence.text); label.AddToClassList("description"); body.Add(label); }
+            }
+            if (selectable && selectedSentence != null)
+            {
+                int count = 0;
+                foreach (var rule in Rules) if (rule.Matches(record, selectedSentence)) count++;
+                body.Add(new Label(count == 0 ? "No applicable legislation." : count + " applicable provision(s)."));
+            }
         }
         private void InspectRule(LegalRule rule)
         {
-            var body = Inspect(rule.Citation, RuleText(rule) + "\n\nOperation: " + rule.Operation + " " + rule.Value + "\n\nSelected evidence: " + (selectedEvidence == null ? "None" : selectedEvidence.title));
+            if (submitted || !rule.Matches(selectedEvidence, selectedSentence)) return;
+            InspectEvidence(selectedEvidence, true);
+            var body = root.Q<ScrollView>("inspector-body");
+            var details = new Label(rule.Citation + "\n" + RuleText(rule) + "\nOperation: " + rule.Operation + " " + rule.Value);
+            details.AddToClassList("description"); body.Add(details);
             var apply = new Button(() => {
                 if (submitted) return;
                 int cost = water.Cost(rule.Id);
                 if (water.Remaining < cost) feedback = "Insufficient water.";
-                else if (assessment.TryAdd(selectedEvidence, rule, opened)) { water.Spend(cost); feedback = "Justification accepted. Consumed " + cost + " L."; }
+                else if (assessment.TryAdd(selectedEvidence, selectedSentence, rule, opened)) { water.Spend(cost); feedback = "Justification accepted. Consumed " + cost + " L."; }
                 else feedback = "Rejected: evidence does not support this rule, or rule already applied.";
                 RefreshHeader(); ShowAssessment(); InspectRule(rule);
             }) { text = "Apply justification (" + water.Cost(rule.Id) + " L)" };
             apply.SetEnabled(!submitted); body.Add(apply);
             var status = new Label(feedback); status.AddToClassList("description"); body.Add(status);
         }
-        private static string RuleText(LegalRule rule) => rule.Citation.Substring(0, 2) switch
+        private static string RuleText(LegalRule rule) => rule.Id switch
         {
             "A1" => "Where evidence establishes acquisition without authorisation, classification may be escalated by one level.",
             "A2" => "Where an admission establishes deliberate intent, classification may be escalated by one level.",
